@@ -328,7 +328,7 @@ async function enableEncryption(pass){
 async function offerDefaultEncryption(hasPlaintext){
   const pass=await askPass({
     title:hasPlaintext?'Protect your existing data':'Protect your Afternoon',
-    help:hasPlaintext?'Afternoon found data saved by an earlier version. Set a passphrase to migrate it into the encrypted vault. Nothing is deleted until encryption succeeds.':'Encryption is on by default. Set a passphrase to protect memory, tasks, chat history and provider keys on this device. Your passphrase never leaves this browser and cannot be recovered.',
+    help:(hasPlaintext?'Afternoon found data saved by an earlier version. Set a passphrase to migrate it into the encrypted vault. Nothing is deleted until encryption succeeds.':'Encryption is on by default. Set a passphrase to protect memory, tasks, chat history and provider keys on this device. Your passphrase never leaves this browser and cannot be recovered.')+' There is no unencrypted mode: this step is required before the app opens.',
     confirm:true,okLabel:hasPlaintext?'Encrypt & migrate':'Start encrypted',cancel:hasPlaintext
   });
   if(pass)await enableEncryption(pass);
