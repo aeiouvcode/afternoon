@@ -37,8 +37,14 @@ data is stored. AES-GCM-256 protects memory, tasks, chat history and API keys;
 the key is derived with PBKDF2-SHA256 at 310,000 iterations. The passphrase is
 never stored; a lock screen greets every reload; exports stay encrypted and can
 only be re-imported with the passphrase. Existing plaintext installs are detected
-and offered an in-place migration. Plaintext is removed only after the encrypted
-vault has been written successfully.
+and migrated in place, with no cancel: the app does not open until the passphrase
+step is done. Plaintext is removed only after the encrypted vault has been written
+successfully.
+
+The app shell is inert until a vault is open: `html.gated` hides it in static CSS,
+so no script timing, no timer and no slow first render can show a usable app
+first. There is no plaintext store in the code path at all — `persist()` returns
+early when no vault key is open.
 
 ## Pre-push secret scan
 

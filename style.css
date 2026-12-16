@@ -37,7 +37,13 @@
 .modal input{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:13px;width:100%}
 .modalbtns{display:flex;gap:8px;justify-content:flex-end}
 .modalbtns .iconbtn{padding:8px 14px}
-.lock[hidden],.modalwrap[hidden],.approvebar[hidden]{display:none!important}
+.lock[hidden],.modalwrap[hidden],.approvebar[hidden],.bootgate[hidden]{display:none!important}
+/* The app shell is inert until a vault is open. This is static CSS on <html class="gated">,
+   not something a script applies, so there is no frame in which the app is usable first. */
+html.gated .shell{visibility:hidden}
+html.gated .modalwrap{background:var(--bg)}
+.bootgate{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.noscript{position:fixed;inset:0;z-index:70;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:32px;text-align:center;font-size:14px;line-height:1.6}
 .approvebar{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);width:min(560px,92vw);z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--line);background:var(--panel);border-radius:12px;font-size:12px;box-shadow:0 12px 40px #26221a22}
 .approvebtns{display:flex;gap:6px;flex:none}
 .approvebar button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 11px;font-size:11px}

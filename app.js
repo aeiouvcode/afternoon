@@ -26,20 +26,17 @@ const b64e=b=>btoa(String.fromCharCode(...b));
 const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('show'),1800)}
 
-/* ---------- persistence (AES-GCM vault by default; plaintext only by explicit opt-out) ---------- */
+/* ---------- persistence (AES-GCM vault only: there is no plaintext store) ---------- */
 const encOn=()=>localStorage.getItem(LS+'enc')==='1';
 let saveChain=Promise.resolve();
 function save(){saveChain=saveChain.then(persist).catch(()=>toast('Could not save'))}
 async function persist(){
-  if(encOn()){
-    if(!vaultKey)return;
-    const meta=JSON.parse(localStorage.getItem(LS+'vault'));
-    const iv=crypto.getRandomValues(new Uint8Array(12));
-    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(state)));
-    localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:meta.salt,iv:b64e(iv),data:b64e(new Uint8Array(ct))}));
-  }else{
-    localStorage.setItem(LS+'state',JSON.stringify(state));
-  }
+  /* No vault key means no write. Nothing reaches storage unencrypted. */
+  if(!encOn()||!vaultKey)return;
+  const meta=JSON.parse(localStorage.getItem(LS+'vault'));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(state)));
+  localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:meta.salt,iv:b64e(iv),data:b64e(new Uint8Array(ct))}));
 }
 async function deriveKey(pass,salt){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
@@ -58,6 +55,9 @@ function normalizeState(s){
   return d;
 }
 function loadPlaintext(){
+  /* Reads an earlier plaintext install into memory for migration. It never deletes
+     anything here: the plaintext keys are cleared only after the encrypted vault
+     has been written successfully (clearPlaintext). */
   const raw=localStorage.getItem(LS+'state');
   if(raw){try{return normalizeState(JSON.parse(raw))}catch{return DEFAULT_STATE()}}
   const old=k=>{try{return JSON.parse(localStorage.getItem(LS+k))}catch{return null}};
@@ -68,11 +68,11 @@ function loadPlaintext(){
     if(Array.isArray(old('history')))s.history=old('history');
     if(typeof old('key')==='string'){s.keys.openrouter=old('key');s.provider='openrouter'}
     if(PROVIDERS.openrouter.models.some(m=>m.id===old('model')))s.models.openrouter=old('model');
-    ['memory','tasks','history','key','model'].forEach(k=>localStorage.removeItem(LS+k));
     return normalizeState(s);
   }
   return DEFAULT_STATE();
 }
+function clearPlaintext(){['state','memory','tasks','history','key','model'].forEach(k=>localStorage.removeItem(LS+k))}
 
 /* ---------- rendering ---------- */
 function renderMemory(){
@@ -142,11 +142,11 @@ function renderKeyUI(){
   $('#saveKey').textContent=yes?'Replace':'Save';
 }
 function renderEncUI(){
-  const on=encOn();
-  $('#encStatus').textContent=on?'ON':'OFF';
-  $('#encStatus').style.color=on?'var(--acid)':'var(--muted)';
-  $('#encToggle').textContent=on?'Disable encryption':'Enable encryption';
-  $('#privacyLine').textContent=on?'↳ encrypted on this device':'↳ memory + tasks stay on this device';
+  /* The app only renders once a vault is open, so this state is never OFF. */
+  $('#encStatus').textContent=encOn()?'ON':'LOCKED';
+  $('#encStatus').style.color=encOn()?'var(--acid)':'var(--muted)';
+  $('#encToggle').textContent='Change passphrase';
+  $('#privacyLine').textContent='↳ encrypted here · sent to your provider when you chat';
 }
 function addMsg(role,text,stream){
   $('#hero')?.remove();
@@ -292,7 +292,7 @@ async function unlock(){
     state=normalizeState(JSON.parse(new TextDecoder().decode(pt)));
     vaultKey=key;
     $('#lock').hidden=true;$('#lockPass').value='';
-    hydrateUI();toast('Unlocked');
+    openApp();toast('Unlocked');
   }catch(e){
     $('#lockErr').textContent='Wrong passphrase, or the data is damaged.';
   }finally{$('#unlock').disabled=false}
@@ -309,41 +309,65 @@ function applyImport(s){
 async function enableEncryption(pass){
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const key=await deriveKey(pass,salt);
-  const priorState=localStorage.getItem(LS+'state');
   localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:b64e(salt),iv:'',data:''}));
   localStorage.setItem(LS+'enc','1');
   vaultKey=key;
   try{
     await persist();
-    localStorage.removeItem(LS+'state');
+    clearPlaintext();
     renderEncUI();toast('Protected with encryption');
     return true;
   }catch(e){
     localStorage.removeItem(LS+'vault');localStorage.removeItem(LS+'enc');
-    if(priorState!==null)localStorage.setItem(LS+'state',priorState);
     vaultKey=null;toast('Could not enable encryption');
     return false;
   }
 }
+async function changePassphrase(pass){
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const key=await deriveKey(pass,salt);
+  const prevVault=localStorage.getItem(LS+'vault'),prevKey=vaultKey;
+  vaultKey=key;
+  try{
+    localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:b64e(salt),iv:'',data:''}));
+    await persist();
+    toast('Passphrase changed');
+  }catch(e){
+    vaultKey=prevKey;
+    if(prevVault!==null)localStorage.setItem(LS+'vault',prevVault);
+    toast('Could not change the passphrase');
+  }
+}
 async function offerDefaultEncryption(hasPlaintext){
-  const pass=await askPass({
-    title:hasPlaintext?'Protect your existing data':'Protect your Afternoon',
-    help:(hasPlaintext?'Afternoon found data saved by an earlier version. Set a passphrase to migrate it into the encrypted vault. Nothing is deleted until encryption succeeds.':'Encryption is on by default. Set a passphrase to protect memory, tasks, chat history and provider keys on this device. Your passphrase never leaves this browser and cannot be recovered.')+' There is no unencrypted mode: this step is required before the app opens.',
-    confirm:true,okLabel:hasPlaintext?'Encrypt & migrate':'Start encrypted',cancel:hasPlaintext
-  });
-  if(pass)await enableEncryption(pass);
+  for(;;){
+    const pass=await askPass({
+      title:hasPlaintext?'Protect your existing data':'Protect your Afternoon',
+      help:(hasPlaintext?'Afternoon found data saved by an earlier version. Set a passphrase to migrate it into the encrypted vault. Nothing is deleted until encryption succeeds.':'Encryption is on by default. Set a passphrase to protect memory, tasks, chat history and provider keys on this device. Your passphrase never leaves this browser and cannot be recovered.')+' There is no unencrypted mode: this step is required before the app opens.',
+      confirm:true,okLabel:hasPlaintext?'Encrypt & migrate':'Start encrypted',cancel:false
+    });
+    if(!pass)return false;
+    if(await enableEncryption(pass))return true;
+    $('#passErr').textContent='Could not write the encrypted vault. Check that this browser allows storage, then try again.';
+    $('#passModal').hidden=false;
+  }
 }
 function boot(){
+  /* The shell stays inert (html.gated) until a vault is open. No timer, no path in
+     which the app is usable before the passphrase step. */
   if(encOn()){
+    $('#bootGate').hidden=true;
     $('#lock').hidden=false;
     setTimeout(()=>$('#lockPass').focus(),60);
   }else{
     const hasPlaintext=localStorage.getItem(LS+'state')!==null||['memory','tasks','history','key','model'].some(k=>localStorage.getItem(LS+k)!==null);
     state=loadPlaintext();
-    if(hasPlaintext&&!localStorage.getItem(LS+'state'))localStorage.setItem(LS+'state',JSON.stringify(state));
-    hydrateUI();
-    setTimeout(()=>offerDefaultEncryption(hasPlaintext),80);
+    $('#bootGate').hidden=true;
+    offerDefaultEncryption(hasPlaintext).then(ok=>{if(ok)openApp()});
   }
+}
+function openApp(){
+  document.documentElement.classList.remove('gated');
+  hydrateUI();
 }
 
 document.querySelectorAll('.provtab').forEach(b=>b.addEventListener('click',()=>{
@@ -389,17 +413,8 @@ $('#input').addEventListener('input',e=>{e.target.style.height='auto';e.target.s
 $('#approveYes').addEventListener('click',()=>{$('#approveBar').hidden=true;const cb=approveCb;approveCb=null;if(cb)cb()});
 $('#approveNo').addEventListener('click',()=>{$('#approveBar').hidden=true;approveCb=null;toast('Dismissed')});
 $('#encToggle').addEventListener('click',async()=>{
-  if(!encOn()){
-    const pass=await askPass({title:'Set a passphrase',help:'Encrypts memory, tasks, chat history and keys on this device. There is no recovery: lose the passphrase, lose the data.',confirm:true,okLabel:'Enable'});
-    if(!pass)return;
-    await enableEncryption(pass);
-  }else{
-    approve('Turn encryption off? Data stays on this device but is stored as plaintext.',async()=>{
-      localStorage.setItem(LS+'state',JSON.stringify(state));
-      localStorage.removeItem(LS+'vault');localStorage.removeItem(LS+'enc');
-      vaultKey=null;renderEncUI();toast('Encryption off');
-    });
-  }
+  const pass=await askPass({title:'Change passphrase',help:'Re-encrypts memory, tasks, chat history and keys with a new passphrase. The old passphrase stops working immediately, and it cannot be recovered either.',confirm:true,okLabel:'Change'});
+  if(pass)await changePassphrase(pass);
 });
 $('#unlock').addEventListener('click',unlock);
 $('#lockPass').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});

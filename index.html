@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="gated">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="bootgate" id="bootGate"><div class="lockcard"><div class="brand"><span class="mark"></span>Afternoon</div><p class="tagline">opening the encrypted vault…</p></div></div>
+<noscript><div class="noscript">Afternoon needs JavaScript. Its vault is decrypted in this browser; without it the app does not open and nothing is stored.</div></noscript>
 <div class="shell">
 <aside class="rail" id="rail">
   <div>
@@ -57,7 +59,7 @@
   <div class="composerwrap">
     <div class="composer">
       <textarea id="input" rows="1" placeholder="Message Afternoon…" maxlength="4000"></textarea>
-      <div class="composebar"><span class="privacy" id="privacyLine">↳ memory + tasks stay on this device</span><button class="send" id="send">↑</button></div>
+      <div class="composebar"><span class="privacy" id="privacyLine">↳ encrypted here · sent to your provider when you chat</span><button class="send" id="send">↑</button></div>
     </div>
   </div>
 </main>
@@ -75,9 +77,9 @@
     <div class="items" id="taskItems"></div>
   </section>
   <section class="section" id="encryption">
-    <div class="sectionhead"><span class="eyebrow">ENCRYPTION</span><span class="count" id="encStatus">DEFAULT</span></div>
-    <p class="keyhelp">On by default. AES-GCM at rest for memory, tasks, chat history and provider keys. The passphrase is never stored.</p>
-    <button class="iconbtn wide" id="encToggle">Enable encryption</button>
+    <div class="sectionhead"><span class="eyebrow">ENCRYPTION</span><span class="count" id="encStatus">ON</span></div>
+    <p class="keyhelp">On by default and always on. AES-GCM-256 at rest for memory, tasks, chat history and provider keys. The key is derived from your passphrase in this browser (PBKDF2-SHA256, 310,000 iterations) and is never stored.</p>
+    <button class="iconbtn wide" id="encToggle">Change passphrase</button>
   </section>
   <section class="section">
     <div class="sectionhead"><span class="eyebrow">YOUR DATA</span></div>
@@ -121,7 +123,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="app.js?v=nim-21sep3" defer></script>
+<script src="app.js?v=gate-16dec1" defer></script>
 </body>
 </html>
 
