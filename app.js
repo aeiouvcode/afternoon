@@ -33,14 +33,24 @@ function save(){saveChain=saveChain.then(persist).catch(()=>toast('Could not sav
 async function persist(){
   /* No vault key means no write. Nothing reaches storage unencrypted. */
   if(!encOn()||!vaultKey)return;
-  const meta=JSON.parse(localStorage.getItem(LS+'vault'));
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(state)));
-  localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:meta.salt,iv:b64e(iv),data:b64e(new Uint8Array(ct))}));
+  const meta=vaultMeta();if(!meta||!meta.salt)return;
+  const {iv,data}=await encryptText(vaultKey,JSON.stringify(state));
+  localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:clampIter(meta.iter),salt:meta.salt,iv,data}));
 }
-async function deriveKey(pass,salt){
+/* OWASP Password Storage Cheat Sheet, fetched 2026-12-17: PBKDF2-HMAC-SHA256 needs
+   600,000 iterations. Vaults carry their own count in meta, so older vaults keep
+   opening and are re-encrypted at this count on their next unlock. */
+const KDF_ITER=600000;
+const clampIter=v=>{const n=Number(v);return Number.isFinite(n)&&n>=100000&&n<=5000000?Math.floor(n):310000};
+const vaultMeta=()=>{try{return JSON.parse(localStorage.getItem(LS+'vault'))}catch{return null}};
+async function deriveKey(pass,salt,iter){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter||KDF_ITER,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptText(key,text){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(text));
+  return {iv:b64e(iv),data:b64e(new Uint8Array(ct))};
 }
 function normalizeState(s){
   const d=DEFAULT_STATE();
@@ -147,6 +157,8 @@ function renderEncUI(){
   $('#encStatus').style.color=encOn()?'var(--acid)':'var(--muted)';
   $('#encToggle').textContent='Change passphrase';
   $('#privacyLine').textContent='↳ encrypted here · sent to your provider when you chat';
+  const meta=vaultMeta(),el=$('#encIter');
+  if(el&&meta&&meta.iter)el.textContent=clampIter(meta.iter).toLocaleString('en-US');
 }
 function addMsg(role,text,stream){
   $('#hero')?.remove();
@@ -281,16 +293,40 @@ function askPass(opts){
     $('#pass1').onkeydown=$('#pass2').onkeydown=e=>{if(e.key==='Enter')$('#passOk').click()};
   });
 }
+/* Re-encrypt a vault that was created below the current work factor. The new blob is
+   proven to open before it replaces the old one; any failure leaves the stored vault
+   byte-identical and the user keeps the key they just unlocked with. */
+async function upgradeVault(pass,meta,plaintext){
+  if(clampIter(meta.iter)>=KDF_ITER)return true;
+  const before=localStorage.getItem(LS+'vault');
+  try{
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    const key=await deriveKey(pass,salt,KDF_ITER);
+    const {iv,data}=await encryptText(key,plaintext);
+    const check=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(iv)},key,b64d(data));
+    if(new TextDecoder().decode(check)!==plaintext)throw new Error('verification mismatch');
+    localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:KDF_ITER,salt:b64e(salt),iv,data}));
+    vaultKey=key;
+    renderEncUI();toast('Protection upgraded');
+    return true;
+  }catch(e){
+    if(before!==null)localStorage.setItem(LS+'vault',before);
+    return false;
+  }
+}
 async function unlock(){
   const pass=$('#lockPass').value;
   if(!pass)return;
   $('#unlock').disabled=true;$('#lockErr').textContent='';
   try{
-    const meta=JSON.parse(localStorage.getItem(LS+'vault'));
-    const key=await deriveKey(pass,b64d(meta.salt));
+    const meta=vaultMeta();
+    if(!meta||!meta.salt||!meta.iv||!meta.data)throw new Error('no vault');
+    const key=await deriveKey(pass,b64d(meta.salt),clampIter(meta.iter));
     const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(meta.iv)},key,b64d(meta.data));
-    state=normalizeState(JSON.parse(new TextDecoder().decode(pt)));
+    const plaintext=new TextDecoder().decode(pt);
+    state=normalizeState(JSON.parse(plaintext));
     vaultKey=key;
+    await upgradeVault(pass,meta,plaintext);
     $('#lock').hidden=true;$('#lockPass').value='';
     openApp();toast('Unlocked');
   }catch(e){
@@ -309,7 +345,7 @@ function applyImport(s){
 async function enableEncryption(pass){
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const key=await deriveKey(pass,salt);
-  localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:b64e(salt),iv:'',data:''}));
+  localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:KDF_ITER,salt:b64e(salt),iv:'',data:''}));
   localStorage.setItem(LS+'enc','1');
   vaultKey=key;
   try{
@@ -329,7 +365,7 @@ async function changePassphrase(pass){
   const prevVault=localStorage.getItem(LS+'vault'),prevKey=vaultKey;
   vaultKey=key;
   try{
-    localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:310000,salt:b64e(salt),iv:'',data:''}));
+    localStorage.setItem(LS+'vault',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter:KDF_ITER,salt:b64e(salt),iv:'',data:''}));
     await persist();
     toast('Passphrase changed');
   }catch(e){
@@ -459,7 +495,7 @@ $('#importFile').addEventListener('change',async e=>{
     const pass=await askPass({title:'Unlock this export',help:'Enter the passphrase that was in use when this file was exported.',confirm:false,okLabel:'Import'});
     if(!pass)return;
     try{
-      const key=await deriveKey(pass,b64d(d.vault.salt));
+      const key=await deriveKey(pass,b64d(d.vault.salt),clampIter(d.vault.iter));
       const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(d.vault.iv)},key,b64d(d.vault.data));
       applyImport(normalizeState(JSON.parse(new TextDecoder().decode(pt))));
     }catch{toast('Wrong passphrase for this export')}
