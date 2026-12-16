@@ -354,15 +354,22 @@ async function offerDefaultEncryption(hasPlaintext){
 function boot(){
   /* The shell stays inert (html.gated) until a vault is open. No timer, no path in
      which the app is usable before the passphrase step. */
-  if(encOn()){
-    $('#bootGate').hidden=true;
-    $('#lock').hidden=false;
-    setTimeout(()=>$('#lockPass').focus(),60);
-  }else{
-    const hasPlaintext=localStorage.getItem(LS+'state')!==null||['memory','tasks','history','key','model'].some(k=>localStorage.getItem(LS+k)!==null);
-    state=loadPlaintext();
-    $('#bootGate').hidden=true;
-    offerDefaultEncryption(hasPlaintext).then(ok=>{if(ok)openApp()});
+  try{
+    if(encOn()){
+      $('#bootGate').hidden=true;
+      $('#lock').hidden=false;
+      setTimeout(()=>$('#lockPass').focus(),60);
+    }else{
+      const hasPlaintext=localStorage.getItem(LS+'state')!==null||['memory','tasks','history','key','model'].some(k=>localStorage.getItem(LS+k)!==null);
+      state=loadPlaintext();
+      $('#bootGate').hidden=true;
+      offerDefaultEncryption(hasPlaintext).then(ok=>{if(ok)openApp()});
+    }
+  }catch(e){
+    /* A browser that blocks local storage cannot hold a vault, so the app cannot
+       open. Say that instead of sitting on the boot line. */
+    const t=$('#bootGate')?.querySelector('.tagline');
+    if(t)t.textContent='this browser blocks local storage. the vault lives there, so the app cannot open here.';
   }
 }
 function openApp(){
