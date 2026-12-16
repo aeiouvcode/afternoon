@@ -11,10 +11,14 @@ and chat history live in your browser only. Hosted on GitHub Pages.
 
 ## Providers
 
-- **Token Harbor** (default) — `https://tokenharbor.ai/v1/chat/completions`.
-  Free models first (`deepseek-v4.1-flash:free`, `mimo-v2.5:free`), then
-  `muse-spark-1-3`, `kimi-k3`, `glm-5.3-flash`, `gemini-3.8-flash`.
-- **OpenRouter** — `https://openrouter.ai/api/v1/chat/completions`.
+- **OpenRouter** (default) — `https://openrouter.ai/api/v1/chat/completions`.
+  The default because it answers browser CORS, so a new install can actually
+  talk to a provider on the first message.
+- **Token Harbor** — `https://tokenharbor.ai/v1/chat/completions`. Selectable,
+  but its server sends no CORS headers, so the browser blocks direct calls; the
+  app says so instead of failing silently. Free models first
+  (`deepseek-v4.1-flash:free`, `mimo-v2.5:free`), then `muse-spark-1-3`,
+  `kimi-k3`, `glm-5.3-flash`, `gemini-3.8-flash`.
 - **NVIDIA NIM** — self-hosted NIM at an editable localhost `/v1` endpoint. Hosted `nvapi-` keys are browser-locked: the documented host is CORS-restricted and NVCF does not expose the hosted catalog/chat path. A one-token completion validates the local endpoint and key before it is stored.
 
 Keys are stored per provider, on this device only, and sent only to that

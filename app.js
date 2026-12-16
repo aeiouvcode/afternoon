@@ -18,7 +18,7 @@ const PROVIDERS={
   nim:{name:'NVIDIA NIM',endpoint:'http://localhost:8000/v1',placeholder:'nvapi-…',helpHost:'self-hosted NIM',helpUrl:'https://docs.nvidia.com/nim/',models:[
     {id:'meta/llama-3.1-8b-instruct',label:'Llama 3.1 8B Instruct'}]}
 };
-const DEFAULT_STATE=()=>({provider:'tokenharbor',keys:{tokenharbor:'',openrouter:'',nim:''},models:{tokenharbor:'deepseek-v4.1-flash:free',openrouter:'google/gemini-2.5-flash',nim:'meta/llama-3.1-8b-instruct'},endpoints:{nim:'http://localhost:8000/v1'},memory:[],tasks:[],history:[]});
+const DEFAULT_STATE=()=>({provider:'openrouter',keys:{tokenharbor:'',openrouter:'',nim:''},models:{tokenharbor:'deepseek-v4.1-flash:free',openrouter:'google/gemini-2.5-flash',nim:'meta/llama-3.1-8b-instruct'},endpoints:{nim:'http://localhost:8000/v1'},memory:[],tasks:[],history:[]});
 let state=DEFAULT_STATE(),vaultKey=null,busy=false,approveCb=null;
 
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -221,7 +221,7 @@ async function send(){
   const p=state.provider,cfg=PROVIDERS[p],key=state.keys[p];
   const text=$('#input').value.trim().slice(0,CAPS.chat);
   if(!text||busy)return;
-  if(!key){toast('Add a '+cfg.name+' key first');$('#apiKey').focus();return}
+  if(!key){toast('Add your '+cfg.name+' key first');$('#apiKey').focus();return}
   busy=true;$('#send').disabled=true;$('#input').value='';$('#input').style.height='auto';
   addMsg('user',text);
   state.history.push({role:'user',content:text});save();
