@@ -52,3 +52,6 @@ html.gated .modalwrap{background:var(--bg)}
 
 .endpointrow{display:block;margin-top:10px}.endpointrow[hidden]{display:none!important}.endpointrow span{display:block;margin-bottom:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;color:var(--muted)}.endpointrow input{width:100%;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}.endpointrow input:focus{outline:1px solid var(--acid);border-color:var(--acid)}
 
+
+/* keyboard focus: the UA ring disappears on the ink tabs and the send button, and the composer textarea had no indicator at all */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--acid);outline-offset:2px}
